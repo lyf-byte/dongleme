@@ -30,6 +30,15 @@ import {
 } from '../utils/api'
 import { onRealtime } from '../utils/realtime'
 import { toast } from '../utils/ui'
+import posterCheckin from '../assets/poster-checkin.jpg'
+import {
+  POSTER_FONT,
+  canvasToBlob,
+  clipText,
+  drawBandChrome,
+  drawStatColumns,
+  loadPosterImage
+} from '../utils/poster'
 
 const route = useRoute()
 const router = useRouter()
@@ -53,6 +62,8 @@ const uploading = ref(false)
 const sportOpen = ref(false)
 const sportLoading = ref(false)
 const records = ref([])
+const recordStreak = ref(0)
+const posterSending = ref(false)
 const previewUrl = ref('')
 let timer = 0
 let offs = []
@@ -347,6 +358,7 @@ async function openSportPicker() {
   try {
     const profile = await getProfile()
     records.value = (profile?.recent || []).slice(0, 8)
+    recordStreak.value = Number(profile?.streak) || 0
   } catch (error) {
     records.value = []
     toast(errorMessage(error, '加载运动记录失败'))
@@ -355,7 +367,59 @@ async function openSportPicker() {
   }
 }
 
+const RECORD_POSTER_WIDTH = 1024
+const RECORD_POSTER_IMAGE_HEIGHT = 1536
+const RECORD_POSTER_BAND_HEIGHT = 176
+
+function posterDateText(value) {
+  const raw = String(value || '')
+  const matched = raw.match(/^\d{4}-(\d{2})-(\d{2})$/)
+  if (matched) {
+    return `${Number(matched[1])}月${Number(matched[2])}日`
+  }
+  return raw || '今天'
+}
+
+// 用打卡海报底图生成一张真正的图片，再作为图片消息发送
+async function buildRecordPoster(record) {
+  const image = await loadPosterImage(posterCheckin)
+  const canvas = document.createElement('canvas')
+  const bandTop = RECORD_POSTER_IMAGE_HEIGHT
+  canvas.width = RECORD_POSTER_WIDTH
+  canvas.height = bandTop + RECORD_POSTER_BAND_HEIGHT
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    throw new Error('canvas unsupported')
+  }
+
+  ctx.drawImage(image, 0, 0, RECORD_POSTER_WIDTH, RECORD_POSTER_IMAGE_HEIGHT)
+  drawBandChrome(ctx, RECORD_POSTER_WIDTH, bandTop, RECORD_POSTER_BAND_HEIGHT)
+
+  ctx.fillStyle = 'rgba(255,255,255,0.5)'
+  ctx.font = `24px ${POSTER_FONT}`
+  ctx.fillText('动了么 · 每日打卡', 64, bandTop + 60)
+
+  ctx.fillStyle = '#ffffff'
+  ctx.font = `bold 42px ${POSTER_FONT}`
+  const title = `${posterDateText(record.date)} · ${record.type || '运动'}`
+  ctx.fillText(clipText(ctx, title, 440), 64, bandTop + 120)
+
+  drawStatColumns(ctx, [
+    { label: '时长', value: record.duration, unit: '分钟' },
+    { label: '热量', value: record.calories, unit: '千卡' },
+    { label: '连续', value: recordStreak.value, unit: '天' }
+  ], {
+    right: RECORD_POSTER_WIDTH - 64,
+    labelY: bandTop + 60,
+    valueY: bandTop + 122
+  })
+
+  return canvasToBlob(canvas, 'image/jpeg')
+}
+
 async function shareRecord(record) {
+  if (posterSending.value) return
+  posterSending.value = true
   try {
     const payloadJson = JSON.stringify({
       type: record.type,
@@ -363,11 +427,34 @@ async function shareRecord(record) {
       duration: record.duration,
       calories: record.calories
     })
-    const message = await sendMessage(peerId, '', { type: 'record', payloadJson })
+
+    let mediaUrl = ''
+    try {
+      const blob = await buildRecordPoster(record)
+      const file = new File(
+        [blob],
+        `poster-${record.date || 'record'}-${Date.now()}.jpg`,
+        { type: 'image/jpeg' }
+      )
+      const uploaded = await uploadImage(file)
+      mediaUrl = uploaded?.url || ''
+    } catch {
+      // 海报生成或上传失败时回退为文字运动卡片，避免消息发不出去
+      mediaUrl = ''
+    }
+
+    const message = mediaUrl
+      ? await sendMessage(peerId, '', { type: 'image', mediaUrl })
+      : await sendMessage(peerId, '', { type: 'record', payloadJson })
     sportOpen.value = false
     pushOutgoing(message)
+    if (!mediaUrl) {
+      toast('海报生成失败，已发送运动卡片')
+    }
   } catch (error) {
     toast(errorMessage(error, '分享失败'))
+  } finally {
+    posterSending.value = false
   }
 }
 
