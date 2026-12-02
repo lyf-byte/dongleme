@@ -6,7 +6,6 @@ import com.dongleme.backend.entity.CheckinRecord;
 import com.dongleme.backend.entity.WeeklySummary;
 import com.dongleme.backend.mapper.CheckinRecordMapper;
 import com.dongleme.backend.mapper.SummaryMapper;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,7 +68,7 @@ class SummaryServiceTest {
     }
 
     @Test
-    @DisplayName("本地计划的训练项目覆盖本周运动类型，建议文案与计划一致")
+    @DisplayName("本地计划的训练项目覆盖本周运动并补充力量训练，建议文案与计划一致")
     void fallbackPlanMatchesRecordedSports() {
         LocalDate today = com.dongleme.backend.common.ShanghaiTime.today();
         when(summaryMapper.selectOne(any(Wrapper.class))).thenReturn(null);
@@ -84,48 +83,44 @@ class SummaryServiceTest {
                 .map(SummaryView.DailyPlan::type)
                 .distinct()
                 .toList();
-        assertThat(plannedTypes).containsExactlyInAnyOrder("跑步", "骑行");
+        assertThat(plannedTypes).contains("跑步", "骑行", "力量训练");
         for (String type : plannedTypes) {
             assertThat(result.content()).contains(type);
         }
     }
 
     @Test
-    @DisplayName("AI 计划七日齐全且合计等于目标时直接采用")
-    void acceptsLlmPlanWhenValid() throws Exception {
-        JsonNode days = new ObjectMapper().readTree("""
-                [{"day":"周一","type":"快走","minutes":20},
-                 {"day":"周二","type":"休息","minutes":0},
-                 {"day":"周三","type":"慢跑","minutes":30},
-                 {"day":"周四","type":"休息","minutes":0},
-                 {"day":"周五","type":"力量训练","minutes":20},
-                 {"day":"周六","type":"骑行","minutes":30},
-                 {"day":"周日","type":"休息","minutes":0}]
-                """);
+    @DisplayName("每日计划间隔安排，力量与恢复搭配且没有连续三天训练")
+    void planSpacingAndBalanceAreReasonable() {
+        LocalDate today = com.dongleme.backend.common.ShanghaiTime.today();
+        when(summaryMapper.selectOne(any(Wrapper.class))).thenReturn(null);
+        when(recordMapper.selectList(any(Wrapper.class))).thenReturn(List.of(
+                record(today, "跑步", 100),
+                record(today.minusDays(1), "快走", 30)));
 
-        List<SummaryView.DailyPlan> plan = SummaryService.normalizePlan(days, 100);
+        var result = service.generate(null, USER_ID);
+        List<SummaryView.DailyPlan> plan = result.dailyPlan();
 
-        assertThat(plan).isNotNull().hasSize(7);
-        assertThat(plan).extracting(SummaryView.DailyPlan::day).containsExactly(
-                "周一", "周二", "周三", "周四", "周五", "周六", "周日");
-        assertThat(plan.stream().mapToInt(SummaryView.DailyPlan::minutes).sum()).isEqualTo(100);
-        assertThat(plan).extracting(SummaryView.DailyPlan::type).contains("力量训练");
-    }
-
-    @Test
-    @DisplayName("AI 计划分钟合计与目标不一致时拒绝并回退本地计划")
-    void rejectsLlmPlanWhenTotalMismatch() throws Exception {
-        JsonNode days = new ObjectMapper().readTree("""
-                [{"day":"周一","type":"快走","minutes":20},
-                 {"day":"周二","type":"休息","minutes":0},
-                 {"day":"周三","type":"慢跑","minutes":30},
-                 {"day":"周四","type":"休息","minutes":0},
-                 {"day":"周五","type":"力量训练","minutes":20},
-                 {"day":"周六","type":"骑行","minutes":30},
-                 {"day":"周日","type":"休息","minutes":0}]
-                """);
-
-        assertThat(SummaryService.normalizePlan(days, 120)).isNull();
+        List<SummaryView.DailyPlan> trainingDays = plan.stream()
+                .filter(day -> day.minutes() > 0)
+                .toList();
+        assertThat(trainingDays).hasSizeBetween(3, 5);
+        assertThat(trainingDays.stream().mapToInt(SummaryView.DailyPlan::minutes).sum())
+                .isEqualTo(result.planGoal());
+        assertThat(trainingDays).allSatisfy(day -> {
+            assertThat(day.minutes()).isBetween(15, 60);
+            assertThat(day.type()).isNotEqualTo("休息");
+        });
+        assertThat(trainingDays).extracting(SummaryView.DailyPlan::type)
+                .contains("跑步", "力量训练", "快走");
+        for (int day = 0; day + 2 < plan.size(); day++) {
+            boolean threeInARow = plan.get(day).minutes() > 0
+                    && plan.get(day + 1).minutes() > 0
+                    && plan.get(day + 2).minutes() > 0;
+            assertThat(threeInARow).isFalse();
+        }
+        assertThat(plan).filteredOn(day -> day.minutes() == 0)
+                .allSatisfy(day -> assertThat(day.type()).isEqualTo("休息"));
     }
 
     private static CheckinRecord record(LocalDate date, String type, int duration) {
