@@ -22,6 +22,7 @@ const cached = ref(false)
 const degraded = ref(false)
 const stale = ref(false)
 const planGoal = ref(0)
+const dailyPlan = ref([])
 const profile = ref(null)
 const applying = ref(false)
 const errorText = ref('')
@@ -50,6 +51,7 @@ async function peek() {
     const result = await generateSummary({ peek: true })
     weekStart.value = result.weekStart || ''
     planGoal.value = result.planGoal || 0
+    dailyPlan.value = result.dailyPlan || []
     if (result.content) {
       content.value = result.content
       cached.value = result.cached
@@ -71,6 +73,7 @@ async function generate(force = false) {
     weekStart.value = result.weekStart || weekStart.value
     content.value = result.content || ''
     planGoal.value = result.planGoal || 0
+    dailyPlan.value = result.dailyPlan || []
     cached.value = Boolean(result.cached)
     degraded.value = Boolean(result.degraded)
     stale.value = false
@@ -220,7 +223,29 @@ onMounted(() => {
           <span v-if="cached" class="chip chip--blue">已缓存</span>
         </div>
 
-        <p class="report-text">{{ content }}</p>
+        <div class="report-body">
+          <h2>本周复盘</h2>
+          <p class="report-text">{{ content }}</p>
+        </div>
+
+        <section v-if="dailyPlan.length" class="daily-plan">
+          <div class="daily-plan__heading">
+            <h2>下周每日计划</h2>
+            <span>合计 {{ dailyPlan.reduce((sum, day) => sum + day.minutes, 0) }} 分钟</span>
+          </div>
+          <div class="daily-plan__table-wrap">
+            <table>
+              <thead><tr><th>日期</th><th>运动安排</th><th>计划时长</th></tr></thead>
+              <tbody>
+                <tr v-for="day in dailyPlan" :key="day.day">
+                  <th scope="row">{{ day.day }}</th>
+                  <td>{{ day.type }}</td>
+                  <td class="daily-plan__minutes">{{ day.minutes }} 分钟</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         <div v-if="planGoal" class="plan-card">
           <div class="plan-info">
@@ -337,12 +362,89 @@ onMounted(() => {
   color: var(--muted);
 }
 
+.report-body {
+  margin-top: 16px;
+}
+
+.report-body h2,
+.daily-plan__heading h2 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 650;
+}
+
 .report-text {
-  margin: 14px 0 0;
-  font-size: 15px;
-  line-height: 26px;
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 24px;
   color: var(--text);
   white-space: pre-wrap;
+}
+
+.daily-plan {
+  margin-top: 18px;
+}
+
+.daily-plan__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.daily-plan__heading span {
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.daily-plan__table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--blue-soft-2);
+  border-radius: 10px;
+}
+
+.daily-plan table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.daily-plan thead {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.daily-plan th,
+.daily-plan td {
+  padding: 9px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.daily-plan thead th {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.daily-plan tbody th {
+  width: 54px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.daily-plan tbody tr:last-child th,
+.daily-plan tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.daily-plan__minutes {
+  color: var(--blue);
+  font-weight: 650;
+  white-space: nowrap;
 }
 
 .plan-card {

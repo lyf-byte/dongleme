@@ -172,7 +172,7 @@ export async function deleteCustomSport(id) {
 }
 
 export async function generateSummary(payload = {}) {
-  if (payload.peek && summaryCache && Date.now() - summaryCacheAt < DATA_TTL) {
+  if (payload.peek && summaryCache && summaryCache.dailyPlan && Date.now() - summaryCacheAt < DATA_TTL) {
     return summaryCache
   }
 

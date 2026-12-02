@@ -27,6 +27,9 @@ public class WeeklySummary {
     @TableField("plan_goal")
     private Integer planGoal;
 
+    @TableField("plan_json")
+    private String planJson;
+
     @TableField("regen_count")
     private Integer regenCount;
 

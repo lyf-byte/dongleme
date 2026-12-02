@@ -18,7 +18,7 @@ public class SchemaGuard implements ApplicationRunner {
 
     private static final Map<String, List<String>> REQUIRED_COLUMNS = Map.of(
             "records", List.of("source", "verified", "flagged"),
-            "summaries", List.of("plan_goal"),
+            "summaries", List.of("plan_goal", "plan_json"),
             "users", List.of("next_weekly_goal", "next_goal_week")
     );
 

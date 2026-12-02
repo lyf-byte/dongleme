@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS summaries (
   week_start DATE NOT NULL,
   content TEXT NOT NULL,
   plan_goal INT NULL,
+  plan_json JSON NULL,
   regen_count INT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_summaries_user_week (user_id, week_start),
@@ -206,6 +207,7 @@ CREATE TABLE IF NOT EXISTS conversation_settings (
 -- 迁移（已有库执行一次）：
 -- ALTER TABLE records ADD COLUMN source VARCHAR(16) NOT NULL DEFAULT 'manual', ADD COLUMN verified TINYINT NOT NULL DEFAULT 0, ADD COLUMN flagged TINYINT NOT NULL DEFAULT 0;
 -- ALTER TABLE summaries ADD COLUMN plan_goal INT NULL;
+-- ALTER TABLE summaries ADD COLUMN plan_json JSON NULL;
 -- ALTER TABLE users ADD COLUMN next_weekly_goal INT NULL, ADD COLUMN next_goal_week DATE NULL;
 -- CREATE TABLE IF NOT EXISTS messages (见上方完整定义);
 -- CREATE TABLE IF NOT EXISTS notifications (见上方完整定义);
