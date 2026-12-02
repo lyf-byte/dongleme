@@ -23,14 +23,19 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class SummaryService {
 
     private static final int MAX_REGEN_PER_WEEK = 5;
+
+    private static final List<String> DAY_NAMES =
+            List.of("周一", "周二", "周三", "周四", "周五", "周六", "周日");
 
     private static final String EMPTY_CONTENT =
             "本周还没有打卡记录。先从 10 分钟快走开始吧，动起来比动得多更重要。"
@@ -122,12 +127,12 @@ public class SummaryService {
                     buildDailyPlan(goal, stats));
         }
 
-        String fallback = buildFallback(stats);
         if (llmUrl == null || llmUrl.isBlank() || llmKey == null || llmKey.isBlank()) {
             int goal = suggestGoal(stats);
             List<SummaryView.DailyPlan> dailyPlan = buildDailyPlan(goal, stats);
-            saveSummary(userId, weekStart, fallback, goal, dailyPlan, cached, force, cachedRegenCount);
-            return new SummaryView(weekStart, fallback, false, true, null, null, goal, dailyPlan);
+            String fallbackText = buildFallback(stats, dailyPlan);
+            saveSummary(userId, weekStart, fallbackText, goal, dailyPlan, cached, force, cachedRegenCount);
+            return new SummaryView(weekStart, fallbackText, false, true, null, null, goal, dailyPlan);
         }
 
         try {
@@ -138,9 +143,11 @@ public class SummaryService {
             summary.setUserId(userId);
             summary.setWeekStart(weekStart);
             summary.setContent(result.summary());
-            List<SummaryView.DailyPlan> dailyPlan = buildDailyPlan(result.planGoal(), stats);
+            List<SummaryView.DailyPlan> dailyPlan = result.days() != null
+                    ? result.days()
+                    : buildDailyPlan(result.planGoal(), stats);
             summary.setPlanGoal(result.planGoal());
-            summary.setPlanJson(objectMapper.writeValueAsString(dailyPlan));
+            summary.setPlanJson(planJson(dailyPlan));
             summary.setRegenCount(regenCount);
             summaryMapper.upsert(summary);
 
@@ -149,8 +156,9 @@ public class SummaryService {
         } catch (Exception exception) {
             int goal = suggestGoal(stats);
             List<SummaryView.DailyPlan> dailyPlan = buildDailyPlan(goal, stats);
-            saveSummary(userId, weekStart, fallback, goal, dailyPlan, cached, force, cachedRegenCount);
-            return new SummaryView(weekStart, fallback, false, true, null, null, goal, dailyPlan);
+            String fallbackText = buildFallback(stats, dailyPlan);
+            saveSummary(userId, weekStart, fallbackText, goal, dailyPlan, cached, force, cachedRegenCount);
+            return new SummaryView(weekStart, fallbackText, false, true, null, null, goal, dailyPlan);
         }
     }
 
@@ -166,17 +174,21 @@ public class SummaryService {
             WeeklySummary cached, String userId, LocalDate weekStart, LocalDate today) {
         if (cached.getPlanJson() != null && !cached.getPlanJson().isBlank()) {
             try {
-                return objectMapper.readerForListOf(SummaryView.DailyPlan.class)
-                        .readValue(cached.getPlanJson());
+                JsonNode node = objectMapper.readTree(cached.getPlanJson());
+                if (node.isObject() && node.path("version").asInt() == 2
+                        && node.path("days").isArray()) {
+                    return objectMapper.readerForListOf(SummaryView.DailyPlan.class)
+                            .readValue(node.path("days").toString());
+                }
             } catch (Exception ignored) {
-                // Regenerate malformed cached plans from the current weekly goal.
+                // 旧版本计划只有重复项目，和详细建议对不上，按当前数据重新生成
             }
         }
         int goal = planGoalOf(cached, userId, weekStart, today);
         WeekStats stats = loadStats(userId, weekStart, today);
         List<SummaryView.DailyPlan> plan = buildDailyPlan(goal, stats);
         try {
-            cached.setPlanJson(objectMapper.writeValueAsString(plan));
+            cached.setPlanJson(planJson(plan));
             summaryMapper.upsert(cached);
         } catch (Exception exception) {
             throw new IllegalStateException(exception);
@@ -184,21 +196,74 @@ public class SummaryService {
         return plan;
     }
 
+    /**
+     * 表格与建议保持一致：训练日按本周实际运动类型轮换，休息日固定 0 分钟。
+     */
     private List<SummaryView.DailyPlan> buildDailyPlan(int goal, WeekStats stats) {
-        List<SummaryView.DailyPlan> plan = new java.util.ArrayList<>();
+        List<String> types = stats.types.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                .map(Map.Entry::getKey)
+                .toList();
+        if (types.isEmpty()) {
+            types = List.of("快走");
+        }
+        List<SummaryView.DailyPlan> plan = new ArrayList<>(DAY_NAMES.size());
         int trainingDays = Math.min(5, Math.max(1, (goal + 39) / 40));
         int base = goal / trainingDays;
         int remainder = goal % trainingDays;
-        for (int day = 0; day < 7; day++) {
+        for (int day = 0; day < DAY_NAMES.size(); day++) {
             if (day < trainingDays) {
-                String type = stats.types.keySet().stream().findFirst().orElse("快走");
-                plan.add(new SummaryView.DailyPlan("周" + "一二三四五六日".charAt(day), type,
+                plan.add(new SummaryView.DailyPlan(DAY_NAMES.get(day),
+                        types.get(day % types.size()),
                         base + (day < remainder ? 1 : 0)));
             } else {
-                plan.add(new SummaryView.DailyPlan("周" + "一二三四五六日".charAt(day), "休息", 0));
+                plan.add(new SummaryView.DailyPlan(DAY_NAMES.get(day), "休息", 0));
             }
         }
         return plan;
+    }
+
+    /**
+     * AI 返回的七日计划校验：日期齐全、项目有效、分钟合计必须等于周目标，否则回退本地计划。
+     */
+    static List<SummaryView.DailyPlan> normalizePlan(JsonNode days, int goal) {
+        if (days == null || !days.isArray() || days.size() != DAY_NAMES.size()) {
+            return null;
+        }
+        Map<String, SummaryView.DailyPlan> byDay = new LinkedHashMap<>();
+        for (JsonNode node : days) {
+            String name = node.path("day").asText("").trim();
+            String type = node.path("type").asText("").trim();
+            int minutes = node.path("minutes").asInt(-1);
+            if (!DAY_NAMES.contains(name) || byDay.containsKey(name)
+                    || type.isEmpty() || type.length() > 20
+                    || minutes < 0 || minutes > 600) {
+                return null;
+            }
+            byDay.put(name, new SummaryView.DailyPlan(name, type, minutes));
+        }
+        int total = byDay.values().stream()
+                .mapToInt(SummaryView.DailyPlan::minutes)
+                .sum();
+        if (total != goal) {
+            return null;
+        }
+        List<SummaryView.DailyPlan> plan = new ArrayList<>(DAY_NAMES.size());
+        for (String name : DAY_NAMES) {
+            plan.add(byDay.get(name));
+        }
+        return plan;
+    }
+
+    private String planJson(List<SummaryView.DailyPlan> dailyPlan) {
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("version", 2);
+        root.put("days", dailyPlan);
+        try {
+            return objectMapper.writeValueAsString(root);
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private WeekStats loadStats(String userId, LocalDate weekStart, LocalDate today) {
@@ -235,11 +300,7 @@ public class SummaryService {
         summary.setWeekStart(weekStart);
         summary.setContent(content);
         summary.setPlanGoal(planGoal);
-        try {
-            summary.setPlanJson(objectMapper.writeValueAsString(dailyPlan));
-        } catch (Exception exception) {
-            throw new IllegalStateException(exception);
-        }
+        summary.setPlanJson(planJson(dailyPlan));
         summary.setRegenCount(cached != null && force ? cachedRegenCount + 1 : 0);
         summaryMapper.upsert(summary);
     }
@@ -306,18 +367,27 @@ public class SummaryService {
         private final Map<String, Integer> manualTypes = new LinkedHashMap<>();
     }
 
-    private String buildFallback(WeekStats stats) {
+    private String buildFallback(WeekStats stats, List<SummaryView.DailyPlan> dailyPlan) {
         String mainType = stats.types.entrySet().stream()
                 .max(Map.Entry.comparingByValue())
                 .map(Map.Entry::getKey)
                 .orElse("运动");
         int remaining = Math.max(0, 150 - stats.minutes);
+        int trainingDays = (int) dailyPlan.stream()
+                .filter(day -> day.minutes() > 0)
+                .count();
+        String plannedTypes = dailyPlan.stream()
+                .filter(day -> day.minutes() > 0)
+                .map(SummaryView.DailyPlan::type)
+                .distinct()
+                .collect(Collectors.joining("、"));
         return "本周运动复盘：你完成了 " + stats.count + " 次打卡，累计 " + stats.minutes
                 + " 分钟，约消耗 " + stats.calories + " 千卡，主要进行的是" + mainType + "。"
                 + (stats.minutes >= 150
                         ? "本周达到每周 150 分钟的基础运动建议量，运动频率和总量都保持得不错。"
                         : "距离每周 150 分钟的基础运动建议量还差 " + remaining + " 分钟，可以拆分到几次轻松训练中完成。")
-                + "下周计划安排有氧与恢复日交替，并留出休息时间；建议循序渐进，不必为了补足分钟数集中训练。"
+                + "下周计划安排 " + trainingDays + " 天训练，项目包括" + plannedTypes
+                + "，其余为休息日；建议循序渐进，不必为了补足分钟数集中训练。"
                 + "执行时可以把训练放在相对固定的时间段，运动前先做几分钟热身，结束后逐步放慢并补充水分。"
                 + "如果某天状态一般，可以降低强度或改成轻松步行，不需要为了完成计划勉强训练。"
                 + "每周结束后再根据实际完成次数和身体感受调整目标，稳定持续比偶尔一次高强度更重要。";
@@ -334,14 +404,19 @@ public class SummaryService {
                 + objectMapper.writeValueAsString(statsMap)
                 + "。请写 300 至 500 字的中文周复盘，分为数据回顾、表现亮点、需要改善、下周建议四部分，"
                 + "具体引用用户数据，不编造训练项目或身体状况，语气务实鼓励；"
-                + "并给出下周每周运动总分钟数（60–2000 的整数）。"
-                + "只输出 JSON，不要额外文字：{\"summary\":\"包含四部分的详细复盘\",\"planGoal\":200}";
+                + "并给出下周每周运动总分钟数（60–2000 的整数），以及从周一到周日共 7 天的训练计划。"
+                + "days 数组必须恰好 7 项，day 依次为 周一、周二、周三、周四、周五、周六、周日；"
+                + "type 为具体运动名称，休息日填 \"休息\"；minutes 为整数，7 项合计必须等于 planGoal；"
+                + "复盘里提到的运动项目必须全部出现在 days 中，days 也不要出现复盘没提到的项目。"
+                + "只输出 JSON，不要额外文字："
+                + "{\"summary\":\"包含四部分的详细复盘\",\"planGoal\":200,"
+                + "\"days\":[{\"day\":\"周一\",\"type\":\"快走\",\"minutes\":30}]}";
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", llmModel);
         payload.put("messages", List.of(Map.of("role", "user", "content", prompt)));
         payload.put("temperature", 0.7);
-        payload.put("max_tokens", 600);
+        payload.put("max_tokens", 1200);
 
         HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(llmUrl))
                 .timeout(Duration.ofSeconds(8))
@@ -374,7 +449,7 @@ public class SummaryService {
         if (planGoal < 60 || planGoal > 2000) {
             planGoal = suggestGoal(stats);
         }
-        return new LlmResult(summary, planGoal);
+        return new LlmResult(summary, planGoal, normalizePlan(parsed.path("days"), planGoal));
     }
 
     /** 兼容模型把 JSON 包在 ```json 代码块里的情况 */
@@ -398,7 +473,8 @@ public class SummaryService {
         return text.substring(start, end + 1);
     }
 
-    private record LlmResult(String summary, int planGoal) {
+    private record LlmResult(
+            String summary, int planGoal, List<SummaryView.DailyPlan> days) {
     }
 
     private static class WeekStats {
