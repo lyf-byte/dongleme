@@ -98,7 +98,26 @@ async function copy() {
 const POSTER_WIDTH = 1024
 const POSTER_IMAGE_HEIGHT = 1024
 const SUMMARY_LINE_HEIGHT = 62
-const SUMMARY_MAX_LINES = 14
+const SUMMARY_MAX_LINES = 6
+const SUMMARY_DIGEST_LIMIT = 120
+
+// 海报只展示本周数据回顾，建议等长文留在页面里
+function posterDigest(text) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  const sections = clean.match(/【[^】]+】[^【]*/g)
+  let digest = clean
+  if (sections && sections.length) {
+    digest = sections[0].trim()
+  } else {
+    const end = clean.search(/[。！？]/)
+    if (end >= 0) digest = clean.slice(0, end + 1)
+  }
+  if (digest.length <= SUMMARY_DIGEST_LIMIT) return digest
+  const cut = digest.slice(0, SUMMARY_DIGEST_LIMIT)
+  const end = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'))
+  return end >= 40 ? cut.slice(0, end + 1) : `${cut}…`
+}
 
 async function savePoster() {
   if (!content.value) return
@@ -125,7 +144,7 @@ async function savePoster() {
   ctx.font = `40px ${POSTER_FONT}`
   const lines = wrapLines(
     ctx,
-    content.value.replace(/\s+/g, ' ').trim(),
+    posterDigest(content.value),
     POSTER_WIDTH - 128
   ).slice(0, SUMMARY_MAX_LINES)
 
