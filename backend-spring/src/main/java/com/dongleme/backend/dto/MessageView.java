@@ -11,6 +11,7 @@ public record MessageView(
         String type,
         String content,
         String mediaUrl,
+        String thumbUrl,
         String payloadJson,
         boolean recalled,
         boolean recallable,
@@ -19,6 +20,10 @@ public record MessageView(
 ) {
 
     public static MessageView of(Message message, String me) {
+        return of(message, me, null);
+    }
+
+    public static MessageView of(Message message, String me, String thumbUrl) {
         boolean recalled = message.getRecalledAt() != null;
         boolean mine = me.equals(message.getSenderId());
         boolean recallable = mine
@@ -31,6 +36,7 @@ public record MessageView(
                 message.getType() == null ? "text" : message.getType(),
                 recalled ? null : message.getContent(),
                 recalled ? null : message.getMediaUrl(),
+                recalled ? null : thumbUrl,
                 recalled ? null : message.getPayloadJson(),
                 recalled,
                 recallable,

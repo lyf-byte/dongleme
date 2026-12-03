@@ -20,9 +20,13 @@ import com.dongleme.backend.mapper.MessageMapper;
 import com.dongleme.backend.mapper.NotificationMapper;
 import com.dongleme.backend.mapper.UserBlockMapper;
 import com.dongleme.backend.mapper.UserMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,6 +56,7 @@ public class MessageService {
     private final ConversationSettingMapper conversationSettingMapper;
     private final SseService sseService;
     private final ObjectMapper objectMapper;
+    private final Path uploadDir;
 
     public MessageService(
             MessageMapper messageMapper,
@@ -62,7 +67,8 @@ public class MessageService {
             UserBlockMapper userBlockMapper,
             ConversationSettingMapper conversationSettingMapper,
             SseService sseService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${app.upload.dir:uploads}") String uploadDir) {
         this.messageMapper = messageMapper;
         this.notificationMapper = notificationMapper;
         this.userMapper = userMapper;
@@ -72,6 +78,7 @@ public class MessageService {
         this.conversationSettingMapper = conversationSettingMapper;
         this.sseService = sseService;
         this.objectMapper = objectMapper;
+        this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();
     }
 
     public List<ConversationView> conversations(String me) {
@@ -98,7 +105,7 @@ public class MessageService {
         List<Message> rows = messageMapper.selectHistory(me, peer, beforeId, HISTORY_LIMIT);
         List<MessageView> messages = new ArrayList<>();
         for (Message row : rows) {
-            messages.add(MessageView.of(row, me));
+            messages.add(MessageView.of(row, me, thumbUrlFor(row)));
         }
         // SQL 按 id 倒序查最近 N 条，返回前翻成时间正序，前端可直接追加
         Collections.reverse(messages);
@@ -114,6 +121,27 @@ public class MessageService {
                 setting != null && Boolean.TRUE.equals(setting.getPinned()),
                 setting != null && Boolean.TRUE.equals(setting.getMuted()),
                 messages);
+    }
+
+    /**
+     * 聊天气泡优先用 640px 缩略图。只有缩略图真实存在时才返回，
+     * 旧图片或 GIF 没有缩略图时返回 null，客户端自动回退到原图。
+     */
+    private String thumbUrlFor(Message message) {
+        if (!"image".equals(message.getType())) {
+            return null;
+        }
+        String mediaUrl = message.getMediaUrl();
+        if (mediaUrl == null || !mediaUrl.startsWith("/uploads/")) {
+            return null;
+        }
+        int dot = mediaUrl.lastIndexOf('.');
+        if (dot < 0) {
+            return null;
+        }
+        String thumbUrl = mediaUrl.substring(0, dot) + "_thumb.jpg";
+        String fileName = thumbUrl.substring("/uploads/".length());
+        return Files.isRegularFile(uploadDir.resolve(fileName)) ? thumbUrl : null;
     }
 
     public MessageView send(String me, SendMessageRequest request) {
@@ -178,8 +206,9 @@ public class MessageService {
         message.setReceiverDeleted(false);
         messageMapper.insert(message);
 
-        MessageView forReceiver = MessageView.of(message, receiverId);
-        MessageView forSender = MessageView.of(message, me);
+        String thumbUrl = thumbUrlFor(message);
+        MessageView forReceiver = MessageView.of(message, receiverId, thumbUrl);
+        MessageView forSender = MessageView.of(message, me, thumbUrl);
         sseService.send(receiverId, "message", Map.of("peerId", me, "message", forReceiver));
         sseService.send(me, "message", Map.of("peerId", receiverId, "message", forSender));
         return forSender;

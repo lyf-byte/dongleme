@@ -301,7 +301,7 @@ async function compressImage(file) {
   if (file.type === 'image/gif') return file
   try {
     const bitmap = await createImageBitmap(file)
-    const max = 1600
+    const max = 1280
     const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height))
     if (scale === 1 && file.size <= 900 * 1024) {
       bitmap.close?.()
@@ -313,7 +313,7 @@ async function compressImage(file) {
     const context = canvas.getContext('2d')
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     bitmap.close?.()
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82))
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8))
     if (!blob) return file
     return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', {
       type: 'image/jpeg'
@@ -523,7 +523,7 @@ onUnmounted(() => {
             <template v-if="row.message.recalled">消息已撤回</template>
             <template v-else-if="row.message.type === 'image'">
               <img
-                :src="row.message.mediaUrl"
+                :src="row.message.thumbUrl || row.message.mediaUrl"
                 alt="图片消息"
                 class="bubble-image"
                 loading="lazy"

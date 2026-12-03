@@ -40,20 +40,29 @@ public class UploadCleanupService {
         }
         long deadline = System.currentTimeMillis() - ORPHAN_AGE_MS;
         try (Stream<Path> files = Files.list(uploadDir)) {
-            files.filter(Files::isRegularFile).forEach(path -> {
-                try {
-                    if (Files.getLastModifiedTime(path).toMillis() > deadline) {
-                        return;
-                    }
-                    String url = "/uploads/" + path.getFileName();
-                    if (messageMapper.countByMediaUrl(url) == 0) {
-                        Files.deleteIfExists(path);
-                        log.info("已清理未引用的聊天图片: {}", url);
-                    }
-                } catch (IOException error) {
-                    log.warn("清理图片失败: {}", path.getFileName(), error);
-                }
-            });
+            files.filter(Files::isRegularFile)
+                    // 缩略图跟随原图一起清理，不单独判断引用
+                    .filter(path -> !path.getFileName().toString().contains("_thumb."))
+                    .forEach(path -> {
+                        try {
+                            if (Files.getLastModifiedTime(path).toMillis() > deadline) {
+                                return;
+                            }
+                            String url = "/uploads/" + path.getFileName();
+                            if (messageMapper.countByMediaUrl(url) == 0) {
+                                String fileName = path.getFileName().toString();
+                                Files.deleteIfExists(path);
+                                int dot = fileName.lastIndexOf('.');
+                                if (dot > 0) {
+                                    Files.deleteIfExists(path.resolveSibling(
+                                            fileName.substring(0, dot) + "_thumb.jpg"));
+                                }
+                                log.info("已清理未引用的聊天图片: {}", url);
+                            }
+                        } catch (IOException error) {
+                            log.warn("清理图片失败: {}", path.getFileName(), error);
+                        }
+                    });
         } catch (IOException error) {
             log.warn("扫描图片目录失败", error);
         }
