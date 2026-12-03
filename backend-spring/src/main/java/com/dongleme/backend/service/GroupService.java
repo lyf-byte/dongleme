@@ -2,6 +2,8 @@ package com.dongleme.backend.service;
 
 import com.dongleme.backend.common.ApiException;
 import com.dongleme.backend.common.ShanghaiTime;
+import com.dongleme.backend.dto.AdminGroupDetailRow;
+import com.dongleme.backend.dto.AdminGroupDetailView;
 import com.dongleme.backend.dto.AdminGroupRow;
 import com.dongleme.backend.dto.GroupMemberRow;
 import com.dongleme.backend.dto.GroupView;
@@ -94,6 +96,39 @@ public class GroupService {
         LocalDate weekStart = ShanghaiTime.weekStart(ShanghaiTime.today());
         String keyword = query == null ? "" : query.trim();
         return groupMapper.selectAdminGroups(weekStart, keyword);
+    }
+
+    /** 管理后台：小组详情 + 成员本周时长与加入时间 */
+    public AdminGroupDetailView adminGroupDetail(String groupId) {
+        if (groupId == null || groupId.isBlank()) {
+            throw ApiException.badRequest("缺少小组 id");
+        }
+        LocalDate weekStart = ShanghaiTime.weekStart(ShanghaiTime.today());
+        AdminGroupDetailRow group = groupMapper.selectAdminGroup(groupId, weekStart);
+        if (group == null) {
+            throw ApiException.notFound("小组不存在");
+        }
+        List<AdminGroupDetailView.Member> members =
+                groupMapper.selectAdminGroupMembers(groupId, weekStart).stream()
+                        .map(row -> new AdminGroupDetailView.Member(
+                                row.getUserId(),
+                                row.getNickname(),
+                                row.getGender(),
+                                row.getWeeklyMinutes() == null ? 0 : row.getWeeklyMinutes(),
+                                row.getJoinedAt(),
+                                group.getOwnerId() != null
+                                        && group.getOwnerId().equals(row.getUserId())))
+                        .toList();
+        return new AdminGroupDetailView(
+                group.getId(),
+                group.getName(),
+                group.getInviteCode(),
+                group.getOwnerId(),
+                group.getOwnerNickname(),
+                group.getMemberCount() == null ? 0 : group.getMemberCount(),
+                group.getWeekMinutes() == null ? 0 : group.getWeekMinutes(),
+                group.getCreatedAt(),
+                members);
     }
 
     /** 管理后台：解散小组，成员关系级联删除 */

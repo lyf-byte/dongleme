@@ -1,5 +1,6 @@
 package com.dongleme.backend.mapper;
 
+import com.dongleme.backend.dto.AdminGroupDetailRow;
 import com.dongleme.backend.dto.AdminGroupRow;
 import com.dongleme.backend.dto.GroupMemberRow;
 import com.dongleme.backend.entity.SportGroup;
@@ -70,4 +71,31 @@ public interface GroupMapper {
     List<AdminGroupRow> selectAdminGroups(
             @Param("weekStart") LocalDate weekStart,
             @Param("query") String query);
+
+    @Select("select g.id, g.name, g.invite_code, g.owner_id, u.nickname as owner_nickname, "
+            + "g.created_at, count(distinct m.user_id) as member_count, "
+            + "cast(coalesce(sum(d.day_minutes), 0) as signed) as week_minutes "
+            + "from sport_groups g "
+            + "join users u on u.id = g.owner_id "
+            + "left join group_members m on m.group_id = g.id "
+            + "left join (" + RecordMetrics.EFFECTIVE_DAY_MINUTES_SQL + ") d "
+            + "on d.user_id = m.user_id and d.date >= #{weekStart} "
+            + "where g.id = #{groupId} "
+            + "group by g.id, g.name, g.invite_code, g.owner_id, u.nickname, g.created_at")
+    AdminGroupDetailRow selectAdminGroup(
+            @Param("groupId") String groupId,
+            @Param("weekStart") LocalDate weekStart);
+
+    @Select("select m.user_id as user_id, u.nickname, u.gender, m.joined_at, "
+            + "cast(coalesce(sum(d.day_minutes), 0) as signed) as weekly_minutes "
+            + "from group_members m "
+            + "join users u on u.id = m.user_id "
+            + "left join (" + RecordMetrics.EFFECTIVE_DAY_MINUTES_SQL + ") d "
+            + "on d.user_id = u.id and d.date >= #{weekStart} "
+            + "where m.group_id = #{groupId} "
+            + "group by m.user_id, u.nickname, u.gender, m.joined_at "
+            + "order by weekly_minutes desc, u.nickname asc")
+    List<GroupMemberRow> selectAdminGroupMembers(
+            @Param("groupId") String groupId,
+            @Param("weekStart") LocalDate weekStart);
 }

@@ -55,6 +55,7 @@ public class AdminController {
             case "routes" -> adminService.routes(query, type, from, to, page, pageSize);
             case "rank" -> adminService.rank(scope);
             case "groups" -> groupService.adminGroups(query);
+            case "group" -> groupService.adminGroupDetail(requireId(id));
             case "types" -> Map.of("types", adminService.types());
             default -> throw new ApiException(HttpStatus.NOT_FOUND, "未知的后台操作");
         };

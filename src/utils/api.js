@@ -406,6 +406,14 @@ export const adminGroups = (query = '', force = false) =>
     force
   )
 
+export const adminGroupDetail = (id, force = false) =>
+  adminCached(
+    `group:${id}`,
+    ADMIN_TTL,
+    () => adminApi.get('/admin', { params: { action: 'group', id } }).then((res) => res.data),
+    force
+  )
+
 export async function adminDissolveGroup(id) {
   return adminApi.delete('/admin', { params: { action: 'group', id } }).then((res) => res.data)
 }

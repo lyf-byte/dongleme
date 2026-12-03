@@ -1,6 +1,8 @@
 package com.dongleme.backend.service;
 
 import com.dongleme.backend.common.ApiException;
+import com.dongleme.backend.dto.AdminGroupDetailRow;
+import com.dongleme.backend.dto.AdminGroupDetailView;
 import com.dongleme.backend.dto.GroupMemberRow;
 import com.dongleme.backend.dto.GroupView;
 import com.dongleme.backend.entity.SportGroup;
@@ -104,6 +106,31 @@ class GroupServiceTest {
         assertThat(view.members()).hasSize(2);
         assertThat(view.myRank()).isEqualTo(2);
         assertThat(view.myMinutes()).isEqualTo(120);
+    }
+
+    @Test
+    @DisplayName("后台小组详情返回成员明细并标记创建者")
+    void adminGroupDetailReturnsMembers() {
+        AdminGroupDetailRow group = new AdminGroupDetailRow();
+        group.setId("g-1");
+        group.setName("22软件1班");
+        group.setInviteCode("LEAD01");
+        group.setOwnerId("user-1");
+        group.setOwnerNickname("小明");
+        group.setMemberCount(2);
+        group.setWeekMinutes(220L);
+        when(groupMapper.selectAdminGroup(eq("g-1"), any())).thenReturn(group);
+        when(groupMapper.selectAdminGroupMembers(eq("g-1"), any())).thenReturn(List.of(
+                member("user-1", "小明", 160),
+                member("user-2", "小峰", 60)));
+
+        AdminGroupDetailView view = service.adminGroupDetail("g-1");
+
+        assertThat(view.name()).isEqualTo("22软件1班");
+        assertThat(view.members()).hasSize(2);
+        assertThat(view.members().get(0).owner()).isTrue();
+        assertThat(view.members().get(0).minutes()).isEqualTo(160);
+        assertThat(view.members().get(1).owner()).isFalse();
     }
 
     private static SportGroup group(String id, String ownerId, String code) {
