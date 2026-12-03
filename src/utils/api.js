@@ -161,6 +161,10 @@ export async function leaveGroup() {
   return api.post('/group/leave').then((res) => res.data)
 }
 
+export async function kickGroupMember(userId) {
+  return api.post('/group/kick', { userId }).then((res) => res.data)
+}
+
 export async function getCustomSports(force = false) {
   if (!force && sportsCache && Date.now() - sportsCacheAt < SPORTS_TTL) return sportsCache
 
@@ -416,6 +420,12 @@ export const adminGroupDetail = (id, force = false) =>
 
 export async function adminDissolveGroup(id) {
   return adminApi.delete('/admin', { params: { action: 'group', id } }).then((res) => res.data)
+}
+
+export async function adminKickGroupMember(groupId, userId) {
+  return adminApi
+    .delete('/admin', { params: { action: 'groupMember', id: groupId, userId } })
+    .then((res) => res.data)
 }
 
 export const adminRecordTypes = (force = false) =>

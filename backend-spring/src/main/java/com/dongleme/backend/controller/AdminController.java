@@ -65,9 +65,14 @@ public class AdminController {
     public Map<String, Object> delete(
             @AuthenticationPrincipal AuthUser principal,
             @RequestParam(name = "action", required = false) String action,
-            @RequestParam(name = "id", required = false) String id) {
+            @RequestParam(name = "id", required = false) String id,
+            @RequestParam(name = "userId", required = false) String userId) {
         if (principal == null) {
             throw ApiException.unauthorized("登录已过期，请重新登录");
+        }
+        if ("groupMember".equals(action)) {
+            groupService.adminKickMember(id, userId);
+            return Map.of("ok", true);
         }
         if ("group".equals(action)) {
             groupService.dissolve(id);

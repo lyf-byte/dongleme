@@ -1,7 +1,13 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { RefreshCw, Search, Trash2, UsersRound } from 'lucide-vue-next'
-import { adminDissolveGroup, adminGroupDetail, adminGroups, errorMessage } from '../../utils/api'
+import {
+  adminDissolveGroup,
+  adminGroupDetail,
+  adminGroups,
+  adminKickGroupMember,
+  errorMessage
+} from '../../utils/api'
 import { confirmDialog, toast } from '../../utils/ui'
 
 const list = ref([])
@@ -12,6 +18,7 @@ const dissolving = ref('')
 const expandedId = ref('')
 const detail = ref(null)
 const detailLoading = ref(false)
+const kickingMember = ref('')
 
 async function load(force = false) {
   loading.value = true
@@ -48,6 +55,31 @@ async function toggleDetail(group) {
 function formatTime(value) {
   if (!value) return '—'
   return String(value).replace('T', ' ').slice(5, 16)
+}
+
+async function kickMember(member) {
+  if (kickingMember.value || !detail.value) return
+  try {
+    await confirmDialog({
+      title: '移出成员',
+      message: `确定把「${member.nickname}」移出「${detail.value.name}」吗？`,
+      confirmText: '移出',
+      cancelText: '取消'
+    })
+  } catch {
+    return
+  }
+  kickingMember.value = member.id
+  try {
+    await adminKickGroupMember(detail.value.id, member.id)
+    toast('已移出成员')
+    detail.value = await adminGroupDetail(detail.value.id, true)
+    list.value = (await adminGroups(query.value.trim(), true)) || []
+  } catch (error) {
+    toast(errorMessage(error, '移出失败'))
+  } finally {
+    kickingMember.value = ''
+  }
 }
 
 async function dissolve(group) {
@@ -170,6 +202,7 @@ onMounted(() => load())
                             <th>角色</th>
                             <th>本周时长</th>
                             <th>加入时间</th>
+                            <th>操作</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -185,6 +218,18 @@ onMounted(() => load())
                             </td>
                             <td class="num">{{ member.minutes }} 分钟</td>
                             <td>{{ formatTime(member.joinedAt) }}</td>
+                            <td>
+                              <button
+                                v-if="!member.owner"
+                                type="button"
+                                class="admin-btn admin-btn--danger"
+                                :disabled="kickingMember === member.id"
+                                @click="kickMember(member)"
+                              >
+                                移出
+                              </button>
+                              <span v-else class="detail-owner">—</span>
+                            </td>
                           </tr>
                         </tbody>
                       </table>
@@ -266,6 +311,11 @@ onMounted(() => load())
 
 .detail-table th,
 .detail-table td {
+  font-size: 12px;
+}
+
+.detail-owner {
+  color: var(--muted, #6b7280);
   font-size: 12px;
 }
 </style>

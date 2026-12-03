@@ -133,6 +133,27 @@ class GroupServiceTest {
         assertThat(view.members().get(1).owner()).isFalse();
     }
 
+    @Test
+    @DisplayName("创建者可以移出成员，普通成员不能移出他人")
+    void onlyOwnerCanKickMember() {
+        SportGroup owned = group("g-1", USER_ID, "LEAD01");
+        when(groupMapper.selectByMember(USER_ID)).thenReturn(owned);
+        when(groupMapper.deleteMember("g-1", "user-2")).thenReturn(1);
+        when(groupMapper.selectMemberRank(eq("g-1"), any())).thenReturn(List.of(
+                member(USER_ID, "小明", 160)));
+
+        GroupView view = service.kick(USER_ID, "user-2");
+
+        assertThat(view.members()).hasSize(1);
+        verify(groupMapper).deleteMember("g-1", "user-2");
+
+        SportGroup otherOwner = group("g-2", "owner-2", "JOIN02");
+        when(groupMapper.selectByMember(USER_ID)).thenReturn(otherOwner);
+        assertThatThrownBy(() -> service.kick(USER_ID, "user-3"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("创建者");
+    }
+
     private static SportGroup group(String id, String ownerId, String code) {
         SportGroup group = new SportGroup();
         group.setId(id);

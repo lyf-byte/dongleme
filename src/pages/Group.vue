@@ -15,6 +15,7 @@ import {
   createGroup,
   getMyGroup,
   joinGroup,
+  kickGroupMember,
   leaveGroup,
   errorMessage
 } from '../utils/api'
@@ -28,6 +29,7 @@ const refreshing = ref(false)
 const group = ref({ inGroup: false, members: [] })
 const name = ref('')
 const code = ref('')
+const kicking = ref('')
 
 const totalMinutes = computed(() =>
   (group.value.members || []).reduce((sum, member) => sum + (member.minutes || 0), 0)
@@ -136,6 +138,29 @@ async function refresh() {
 function onVisible() {
   if (document.visibilityState === 'visible') {
     refresh()
+  }
+}
+
+async function kickMember(member) {
+  if (kicking.value) return
+  try {
+    await confirmDialog({
+      title: '移出成员',
+      message: `确定把「${member.nickname}」移出班级/社团吗？`,
+      confirmText: '移出',
+      cancelText: '取消'
+    })
+  } catch {
+    return
+  }
+  kicking.value = member.id
+  try {
+    group.value = await kickGroupMember(member.id)
+    toast('已移出成员')
+  } catch (error) {
+    toast(errorMessage(error, '移出失败'))
+  } finally {
+    kicking.value = ''
   }
 }
 
@@ -315,6 +340,15 @@ onUnmounted(() => {
             {{ member.minutes }}<em>分钟</em>
             <i v-if="totalMinutes">{{ contribution(member.minutes) }}%</i>
           </span>
+          <button
+            v-if="group.owner && !member.me"
+            type="button"
+            class="member-kick"
+            :disabled="kicking === member.id"
+            @click="kickMember(member)"
+          >
+            移出
+          </button>
         </div>
       </div>
 
@@ -623,6 +657,17 @@ onUnmounted(() => {
   font-weight: 400;
   color: var(--muted);
   text-align: right;
+}
+
+.member-kick {
+  margin-left: 8px;
+  padding: 3px 7px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fff;
+  color: #ef4444;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .section-actions {

@@ -131,6 +131,48 @@ public class GroupService {
                 members);
     }
 
+    /** 创建者移出成员；创建者本人需通过退出/解散处理 */
+    public GroupView kick(String userId, String targetUserId) {
+        SportGroup group = groupMapper.selectByMember(userId);
+        if (group == null) {
+            throw ApiException.badRequest("你还没有加入班级/社团");
+        }
+        if (!userId.equals(group.getOwnerId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "只有创建者可以移出成员");
+        }
+        if (targetUserId == null || targetUserId.isBlank()) {
+            throw ApiException.badRequest("缺少成员 id");
+        }
+        if (targetUserId.equals(userId)) {
+            throw ApiException.badRequest("不能移出自己，请使用退出功能");
+        }
+        if (groupMapper.deleteMember(group.getId(), targetUserId) == 0) {
+            throw ApiException.notFound("该成员不在小组中");
+        }
+        return loadView(group, userId);
+    }
+
+    /** 管理后台：移出小组普通成员，创建者需通过解散小组处理 */
+    public void adminKickMember(String groupId, String userId) {
+        if (groupId == null || groupId.isBlank()) {
+            throw ApiException.badRequest("缺少小组 id");
+        }
+        if (userId == null || userId.isBlank()) {
+            throw ApiException.badRequest("缺少成员 id");
+        }
+        AdminGroupDetailRow group = groupMapper.selectAdminGroup(
+                groupId, ShanghaiTime.weekStart(ShanghaiTime.today()));
+        if (group == null) {
+            throw ApiException.notFound("小组不存在");
+        }
+        if (userId.equals(group.getOwnerId())) {
+            throw ApiException.badRequest("创建者不能被移出，请直接解散小组");
+        }
+        if (groupMapper.deleteMember(groupId, userId) == 0) {
+            throw ApiException.notFound("该成员不在小组中");
+        }
+    }
+
     /** 管理后台：解散小组，成员关系级联删除 */
     public void dissolve(String groupId) {
         if (groupId == null || groupId.isBlank()) {

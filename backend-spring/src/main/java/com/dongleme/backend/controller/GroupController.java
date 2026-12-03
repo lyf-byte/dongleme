@@ -2,6 +2,7 @@ package com.dongleme.backend.controller;
 
 import com.dongleme.backend.common.ApiException;
 import com.dongleme.backend.dto.GroupJoinRequest;
+import com.dongleme.backend.dto.GroupKickRequest;
 import com.dongleme.backend.dto.GroupNameRequest;
 import com.dongleme.backend.dto.GroupView;
 import com.dongleme.backend.security.AuthUser;
@@ -45,6 +46,13 @@ public class GroupController {
     @PostMapping("/leave")
     public GroupView leave(@AuthenticationPrincipal AuthUser principal) {
         return groupService.leave(require(principal));
+    }
+
+    @PostMapping("/kick")
+    public GroupView kick(
+            @AuthenticationPrincipal AuthUser principal,
+            @RequestBody(required = false) GroupKickRequest request) {
+        return groupService.kick(require(principal), request == null ? null : request.userId());
     }
 
     private static String require(AuthUser principal) {
