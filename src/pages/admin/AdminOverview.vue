@@ -64,20 +64,12 @@ function renderCharts() {
         axisLine: { lineStyle: { color: '#e5eaf2' } },
         axisLabel: { fontSize: 10, color: '#7c889c', hideOverlap: true }
       },
-      yAxis: [
-        {
-          type: 'value',
-          minInterval: 1,
-          splitLine: { lineStyle: { color: '#f1f4f9', type: 'dashed' } },
-          axisLabel: { fontSize: 10, color: '#7c889c' }
-        },
-        {
-          type: 'value',
-          minInterval: 1,
-          splitLine: { show: false },
-          axisLabel: { fontSize: 10, color: '#7c889c' }
-        }
-      ],
+      yAxis: {
+        type: 'value',
+        minInterval: 1,
+        splitLine: { lineStyle: { color: '#f1f4f9', type: 'dashed' } },
+        axisLabel: { fontSize: 10, color: '#7c889c' }
+      },
       series: [
         {
           name: '打卡数',
@@ -89,9 +81,8 @@ function renderCharts() {
         {
           name: '活跃用户',
           type: 'line',
-          yAxisIndex: 1,
           data: trend.map((item) => item.users),
-          smooth: true,
+          smooth: false,
           symbol: 'circle',
           symbolSize: 5,
           lineStyle: { color: '#16a34a', width: 2 },
