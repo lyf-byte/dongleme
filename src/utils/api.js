@@ -145,6 +145,22 @@ export async function getWeather(lat, lon) {
   return api.get('/weather', { params: { lat, lon } }).then((res) => res.data)
 }
 
+export async function getMyGroup() {
+  return api.get('/group/mine').then((res) => res.data)
+}
+
+export async function createGroup(name) {
+  return api.post('/group/create', { name }).then((res) => res.data)
+}
+
+export async function joinGroup(code) {
+  return api.post('/group/join', { code }).then((res) => res.data)
+}
+
+export async function leaveGroup() {
+  return api.post('/group/leave').then((res) => res.data)
+}
+
 export async function getCustomSports(force = false) {
   if (!force && sportsCache && Date.now() - sportsCacheAt < SPORTS_TTL) return sportsCache
 
@@ -379,6 +395,14 @@ export const adminRank = (scope = 'week', force = false) =>
     `rank:${scope}`,
     ADMIN_TTL,
     () => adminApi.get('/admin', { params: { action: 'rank', scope } }).then((res) => res.data),
+    force
+  )
+
+export const adminGroups = (force = false) =>
+  adminCached(
+    'groups',
+    ADMIN_TTL,
+    () => adminApi.get('/admin', { params: { action: 'groups' } }).then((res) => res.data),
     force
   )
 

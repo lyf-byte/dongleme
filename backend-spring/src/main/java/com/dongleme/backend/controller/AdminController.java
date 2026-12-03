@@ -3,6 +3,7 @@ package com.dongleme.backend.controller;
 import com.dongleme.backend.common.ApiException;
 import com.dongleme.backend.security.AuthUser;
 import com.dongleme.backend.service.AdminService;
+import com.dongleme.backend.service.GroupService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,9 +22,11 @@ import java.util.Map;
 public class AdminController {
 
     private final AdminService adminService;
+    private final GroupService groupService;
 
-    public AdminController(AdminService adminService) {
+    public AdminController(AdminService adminService, GroupService groupService) {
         this.adminService = adminService;
+        this.groupService = groupService;
     }
 
     @GetMapping
@@ -51,6 +54,7 @@ public class AdminController {
             case "flagged" -> adminService.flagged(page, pageSize);
             case "routes" -> adminService.routes(query, type, from, to, page, pageSize);
             case "rank" -> adminService.rank(scope);
+            case "groups" -> groupService.adminGroups();
             case "types" -> Map.of("types", adminService.types());
             default -> throw new ApiException(HttpStatus.NOT_FOUND, "未知的后台操作");
         };

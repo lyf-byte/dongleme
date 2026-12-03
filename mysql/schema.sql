@@ -131,6 +131,28 @@ CREATE TABLE IF NOT EXISTS follows (
   CONSTRAINT fk_follows_followee FOREIGN KEY (followee_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
+CREATE TABLE IF NOT EXISTS sport_groups (
+  id CHAR(36) PRIMARY KEY,
+  name VARCHAR(20) NOT NULL,
+  invite_code CHAR(6) NOT NULL,
+  owner_id CHAR(36) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_groups_code (invite_code),
+  KEY idx_groups_owner (owner_id),
+  CONSTRAINT fk_groups_owner FOREIGN KEY (owner_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (group_id, user_id),
+  UNIQUE KEY uk_group_members_user (user_id),
+  CONSTRAINT fk_group_members_group FOREIGN KEY (group_id) REFERENCES sport_groups (id) ON DELETE CASCADE,
+  CONSTRAINT fk_group_members_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+
 CREATE TABLE IF NOT EXISTS messages (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   sender_id CHAR(36) NOT NULL,
@@ -214,3 +236,4 @@ CREATE TABLE IF NOT EXISTS conversation_settings (
 -- CREATE TABLE IF NOT EXISTS contact_remarks (见上方完整定义);
 -- ALTER TABLE messages ADD COLUMN type VARCHAR(16) NOT NULL DEFAULT 'text', ADD COLUMN media_url VARCHAR(255) NULL, ADD COLUMN payload_json TEXT NULL, ADD COLUMN recalled_at DATETIME NULL;
 -- CREATE TABLE IF NOT EXISTS user_blocks / user_reports / conversation_settings (见上方完整定义);
+-- CREATE TABLE IF NOT EXISTS sport_groups / group_members (见上方完整定义，班级/社团功能);

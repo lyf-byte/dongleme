@@ -27,7 +27,8 @@ const groups = [
       { label: '用户管理', path: '/admin/users', icon: Users },
       { label: '打卡记录', path: '/admin/records', icon: ClipboardList },
       { label: '异常打卡', path: '/admin/flagged', icon: ShieldAlert },
-      { label: '运动轨迹', path: '/admin/routes', icon: RouteIcon }
+      { label: '运动轨迹', path: '/admin/routes', icon: RouteIcon },
+      { label: '班级 / 社团', path: '/admin/groups', icon: Users }
     ]
   },
   {

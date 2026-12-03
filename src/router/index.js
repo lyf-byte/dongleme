@@ -25,6 +25,7 @@ const routes = [
   { path: '/stats', name: 'stats', component: () => import('../pages/Stats.vue') },
   { path: '/rank', name: 'rank', component: () => import('../pages/Rank.vue') },
   { path: '/feed', name: 'feed', component: () => import('../pages/Feed.vue') },
+  { path: '/group', name: 'group', component: () => import('../pages/Group.vue') },
   { path: '/messages', name: 'messages', component: () => import('../pages/Messages.vue') },
   {
     path: '/chat/:userId',
@@ -73,6 +74,11 @@ const routes = [
         path: 'rank',
         name: 'admin-rank',
         component: () => import('../pages/admin/AdminRank.vue')
+      },
+      {
+        path: 'groups',
+        name: 'admin-groups',
+        component: () => import('../pages/admin/AdminGroups.vue')
       }
     ]
   },

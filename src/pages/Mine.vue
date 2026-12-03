@@ -7,6 +7,7 @@ import {
   MessageCircle,
   Route as RouteIcon,
   Settings,
+  Trophy,
   Users
 } from 'lucide-vue-next'
 import { getProfile, updateProfile, getUnread, errorMessage } from '../utils/api'
@@ -206,6 +207,14 @@ onMounted(load)
           <span class="list-text">
             <strong>好友动态</strong>
             <small>看看关注的人最近在运动什么</small>
+          </span>
+          <ChevronRight :size="18" class="chev" />
+        </button>
+        <button type="button" class="list-row" @click="router.push('/group')">
+          <span class="list-icon list-icon--blue"><Trophy :size="18" /></span>
+          <span class="list-text">
+            <strong>班级 / 社团</strong>
+            <small>创建或加入小组，看看组内本周排名</small>
           </span>
           <ChevronRight :size="18" class="chev" />
         </button>

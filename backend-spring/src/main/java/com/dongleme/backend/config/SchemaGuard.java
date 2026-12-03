@@ -40,12 +40,14 @@ public class SchemaGuard implements ApplicationRunner {
                 missing.add(table + "." + column);
             }
         }));
-        Integer badgeTable = jdbcTemplate.queryForObject(
-                "select count(*) from information_schema.tables "
-                        + "where table_schema = database() and table_name = 'user_badges'",
-                Integer.class);
-        if (badgeTable == null || badgeTable == 0) {
-            missing.add("user_badges");
+        for (String table : List.of("user_badges", "sport_groups", "group_members")) {
+            Integer count = jdbcTemplate.queryForObject(
+                    "select count(*) from information_schema.tables "
+                            + "where table_schema = database() and table_name = ?",
+                    Integer.class, table);
+            if (count == null || count == 0) {
+                missing.add(table);
+            }
         }
         if (!missing.isEmpty()) {
             throw new IllegalStateException("数据库结构未迁移，缺少：" + String.join("、", missing)

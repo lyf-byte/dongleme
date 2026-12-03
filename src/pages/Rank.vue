@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Crown, Trophy, Users } from 'lucide-vue-next'
+import { Crown, ChevronRight, Trophy, Users } from 'lucide-vue-next'
 import {
   getRank,
   getFollowing,
@@ -122,6 +122,15 @@ onMounted(load)
       </button>
     </div>
 
+    <button type="button" class="group-entry" @click="router.push('/group')">
+      <span class="group-entry__icon"><Trophy :size="17" /></span>
+      <span class="group-entry__text">
+        <strong>班级 / 社团</strong>
+        <small>创建或加入小组，看看组内本周排名</small>
+      </span>
+      <ChevronRight :size="17" class="group-entry__chev" />
+    </button>
+
     <template v-if="loading">
       <div class="card loading-card">
         <div class="loading-line"><span></span></div>
@@ -221,6 +230,53 @@ onMounted(load)
 
 .rank-seg {
   margin-bottom: 14px;
+}
+
+.group-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: #fff;
+  text-align: left;
+}
+
+.group-entry__icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.group-entry__text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.group-entry__text strong {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.group-entry__text small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.group-entry__chev {
+  flex: none;
+  color: var(--muted);
 }
 
 .empty-btn {
