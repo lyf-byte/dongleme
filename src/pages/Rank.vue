@@ -5,6 +5,7 @@ import { Crown, ChevronRight, Trophy, Users } from 'lucide-vue-next'
 import {
   getRank,
   getFollowing,
+  getMyGroup,
   followUser,
   unfollowUser,
   errorMessage
@@ -19,6 +20,7 @@ const data = ref({ list: [], me: null })
 const scope = ref('week')
 const following = ref(new Set())
 const followBusy = ref('')
+const group = ref({ inGroup: false, members: [] })
 
 const scopes = [
   { value: 'week', label: '本周' },
@@ -90,7 +92,18 @@ function setScope(value) {
   load()
 }
 
-onMounted(load)
+async function loadGroup() {
+  try {
+    group.value = await getMyGroup()
+  } catch {
+    group.value = { inGroup: false, members: [] }
+  }
+}
+
+onMounted(() => {
+  load()
+  loadGroup()
+})
 </script>
 
 <template>
@@ -125,8 +138,12 @@ onMounted(load)
     <button type="button" class="group-entry" @click="router.push('/group')">
       <span class="group-entry__icon"><Trophy :size="17" /></span>
       <span class="group-entry__text">
-        <strong>班级 / 社团</strong>
-        <small>创建或加入小组，看看组内本周排名</small>
+        <strong>{{ group.inGroup ? group.name : '班级 / 社团' }}</strong>
+        <small v-if="group.inGroup">
+          {{ group.memberCount }} 人 ·
+          {{ group.myRank ? `我第 ${group.myRank} 名` : '本周暂无排名' }}
+        </small>
+        <small v-else>创建或加入小组，看看组内本周排名</small>
       </span>
       <ChevronRight :size="17" class="group-entry__chev" />
     </button>
