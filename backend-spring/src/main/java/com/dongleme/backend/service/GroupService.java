@@ -89,10 +89,19 @@ public class GroupService {
         return emptyView();
     }
 
-    /** 管理后台：全部小组 + 本周运动合计 */
-    public List<AdminGroupRow> adminGroups() {
+    /** 管理后台：全部小组 + 本周运动合计，可按名称/邀请码搜索 */
+    public List<AdminGroupRow> adminGroups(String query) {
         LocalDate weekStart = ShanghaiTime.weekStart(ShanghaiTime.today());
-        return groupMapper.selectAdminGroups(weekStart);
+        String keyword = query == null ? "" : query.trim();
+        return groupMapper.selectAdminGroups(weekStart, keyword);
+    }
+
+    /** 管理后台：解散小组，成员关系级联删除 */
+    public void dissolve(String groupId) {
+        if (groupId == null || groupId.isBlank()) {
+            throw ApiException.badRequest("缺少小组 id");
+        }
+        groupMapper.deleteGroup(groupId);
     }
 
     private GroupView loadView(SportGroup group, String userId) {

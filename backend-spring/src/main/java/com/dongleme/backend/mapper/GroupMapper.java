@@ -50,15 +50,24 @@ public interface GroupMapper {
             @Param("groupId") String groupId,
             @Param("weekStart") LocalDate weekStart);
 
-    /** 管理后台：小组列表与本组成员本周合计分钟 */
-    @Select("select g.id, g.name, g.invite_code, "
+    /** 管理后台：小组列表与本组成员本周合计分钟，可按名称/邀请码搜索 */
+    @Select("<script>"
+            + "select g.id, g.name, g.invite_code, "
             + "count(distinct m.user_id) as member_count, "
             + "cast(coalesce(sum(d.day_minutes), 0) as signed) as week_minutes "
             + "from sport_groups g "
             + "left join group_members m on m.group_id = g.id "
             + "left join (" + RecordMetrics.EFFECTIVE_DAY_MINUTES_SQL + ") d "
-            + "on d.user_id = m.user_id and d.date >= #{weekStart} "
+            + "on d.user_id = m.user_id and d.date &gt;= #{weekStart} "
+            + "<where>"
+            + "<if test=\"query != null and query != ''\">"
+            + "(g.name like concat('%', #{query}, '%') or g.invite_code = upper(#{query}))"
+            + "</if>"
+            + "</where>"
             + "group by g.id, g.name, g.invite_code "
-            + "order by week_minutes desc, g.created_at desc")
-    List<AdminGroupRow> selectAdminGroups(@Param("weekStart") LocalDate weekStart);
+            + "order by week_minutes desc, g.created_at desc"
+            + "</script>")
+    List<AdminGroupRow> selectAdminGroups(
+            @Param("weekStart") LocalDate weekStart,
+            @Param("query") String query);
 }

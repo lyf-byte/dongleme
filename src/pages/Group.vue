@@ -1,7 +1,16 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, Copy, LogOut, Plus, Trophy, Users } from 'lucide-vue-next'
+import {
+  ArrowLeft,
+  Copy,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Share2,
+  Trophy,
+  Users
+} from 'lucide-vue-next'
 import {
   createGroup,
   getMyGroup,
@@ -14,9 +23,25 @@ import { confirmDialog, toast } from '../utils/ui'
 const router = useRouter()
 const loading = ref(true)
 const busy = ref(false)
+const refreshing = ref(false)
 const group = ref({ inGroup: false, members: [] })
 const name = ref('')
 const code = ref('')
+
+const totalMinutes = computed(() =>
+  (group.value.members || []).reduce((sum, member) => sum + (member.minutes || 0), 0)
+)
+const myGap = computed(() => {
+  const members = group.value.members || []
+  const index = members.findIndex((member) => member.me)
+  if (index <= 0) return null
+  return Math.max(0, (members[index - 1].minutes || 0) - (members[index].minutes || 0))
+})
+
+function contribution(minutes) {
+  if (!totalMinutes.value) return 0
+  return Math.round(((minutes || 0) / totalMinutes.value) * 100)
+}
 
 async function load() {
   loading.value = true
@@ -77,6 +102,42 @@ async function copyCode() {
   }
 }
 
+async function shareInvite() {
+  const text = `加入「${group.value.name}」，一起运动吧！邀请码：${group.value.inviteCode}`
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: '动了么 · 班级/社团', text })
+      return
+    } catch {
+      /* 用户取消分享时继续走复制 */
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text)
+    toast('邀请文案已复制')
+  } catch {
+    toast('复制失败，请手动分享邀请码')
+  }
+}
+
+async function refresh() {
+  if (refreshing.value || !group.value.inGroup) return
+  refreshing.value = true
+  try {
+    group.value = await getMyGroup()
+  } catch (error) {
+    toast(errorMessage(error, '刷新失败'))
+  } finally {
+    refreshing.value = false
+  }
+}
+
+function onVisible() {
+  if (document.visibilityState === 'visible') {
+    refresh()
+  }
+}
+
 async function leave() {
   if (busy.value) return
   try {
@@ -106,7 +167,14 @@ function normalizeCode() {
   code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  document.addEventListener('visibilitychange', onVisible)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', onVisible)
+})
 </script>
 
 <template>
@@ -186,24 +254,39 @@ onMounted(load)
           <Trophy :size="26" class="group-hero__trophy" />
         </div>
 
-        <button type="button" class="invite-box" @click="copyCode">
+        <div class="invite-box">
           <span>
             <small>邀请码</small>
             <strong>{{ group.inviteCode }}</strong>
           </span>
-          <Copy :size="16" />
-        </button>
+          <span class="invite-box__actions">
+            <button type="button" aria-label="复制邀请码" @click="copyCode">
+              <Copy :size="16" />
+            </button>
+            <button type="button" aria-label="分享邀请" @click="shareInvite">
+              <Share2 :size="16" />
+            </button>
+          </span>
+        </div>
 
         <div v-if="group.myRank" class="group-me">
           <span>我的组内排名</span>
           <strong>{{ group.myRank }}<em>名</em></strong>
           <span>本周 {{ group.myMinutes }} 分钟</span>
+          <span v-if="myGap !== null">距上一名 {{ myGap }} 分钟</span>
+          <span v-else>当前组内第一</span>
         </div>
       </section>
 
       <div class="section-title">
         <h2>组内本周榜</h2>
-        <span>{{ group.memberCount }} 人</span>
+        <div class="section-actions">
+          <span>{{ group.memberCount }} 人</span>
+          <button type="button" class="refresh-btn" :disabled="refreshing" @click="refresh">
+            <RefreshCw :size="13" :class="{ spin: refreshing }" />
+            刷新
+          </button>
+        </div>
       </div>
 
       <div class="card member-list">
@@ -219,7 +302,10 @@ onMounted(load)
             {{ member.nickname }}
             <em v-if="member.me">我</em>
           </span>
-          <span class="member-minutes">{{ member.minutes }}<em>分钟</em></span>
+          <span class="member-minutes">
+            {{ member.minutes }}<em>分钟</em>
+            <i v-if="totalMinutes">{{ contribution(member.minutes) }}%</i>
+          </span>
         </div>
       </div>
 
@@ -384,7 +470,22 @@ onMounted(load)
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
-  text-align: left;
+}
+
+.invite-box__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.invite-box__actions button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
 }
 
 .invite-box small {
@@ -495,6 +596,46 @@ onMounted(load)
   font-size: 11px;
   font-weight: 400;
   color: var(--muted);
+}
+
+.member-minutes i {
+  display: block;
+  margin-top: 1px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+  text-align: right;
+}
+
+.section-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .leave-btn {

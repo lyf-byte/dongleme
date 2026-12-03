@@ -54,7 +54,7 @@ public class AdminController {
             case "flagged" -> adminService.flagged(page, pageSize);
             case "routes" -> adminService.routes(query, type, from, to, page, pageSize);
             case "rank" -> adminService.rank(scope);
-            case "groups" -> groupService.adminGroups();
+            case "groups" -> groupService.adminGroups(query);
             case "types" -> Map.of("types", adminService.types());
             default -> throw new ApiException(HttpStatus.NOT_FOUND, "未知的后台操作");
         };
@@ -67,6 +67,10 @@ public class AdminController {
             @RequestParam(name = "id", required = false) String id) {
         if (principal == null) {
             throw ApiException.unauthorized("登录已过期，请重新登录");
+        }
+        if ("group".equals(action)) {
+            groupService.dissolve(id);
+            return Map.of("ok", true);
         }
         return adminService.delete(action == null ? "" : action, id, principal.id());
     }

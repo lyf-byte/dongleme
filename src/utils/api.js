@@ -398,13 +398,17 @@ export const adminRank = (scope = 'week', force = false) =>
     force
   )
 
-export const adminGroups = (force = false) =>
+export const adminGroups = (query = '', force = false) =>
   adminCached(
-    'groups',
+    `groups:${query}`,
     ADMIN_TTL,
-    () => adminApi.get('/admin', { params: { action: 'groups' } }).then((res) => res.data),
+    () => adminApi.get('/admin', { params: { action: 'groups', query } }).then((res) => res.data),
     force
   )
+
+export async function adminDissolveGroup(id) {
+  return adminApi.delete('/admin', { params: { action: 'group', id } }).then((res) => res.data)
+}
 
 export const adminRecordTypes = (force = false) =>
   adminCached(
