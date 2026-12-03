@@ -19,6 +19,7 @@ import {
   errorMessage
 } from '../utils/api'
 import { confirmDialog, toast } from '../utils/ui'
+import { avatarFor } from '../utils/avatar'
 
 const router = useRouter()
 const loading = ref(true)
@@ -297,7 +298,15 @@ onUnmounted(() => {
           :class="{ me: member.me }"
         >
           <span class="member-no" :class="{ top: index < 3 }">{{ index + 1 }}</span>
-          <span class="member-avatar">{{ (member.nickname || '动').slice(0, 1) }}</span>
+          <span class="member-avatar">
+            <img
+              v-if="avatarFor(member.gender)"
+              :src="avatarFor(member.gender)"
+              alt=""
+              class="member-avatar__img"
+            />
+            <template v-else>{{ (member.nickname || '动').slice(0, 1) }}</template>
+          </span>
           <span class="member-name">
             {{ member.nickname }}
             <em v-if="member.me">我</em>
@@ -565,6 +574,14 @@ onUnmounted(() => {
   color: var(--blue);
   font-size: 13px;
   font-weight: 700;
+  overflow: hidden;
+}
+
+.member-avatar__img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
 }
 
 .member-name {
